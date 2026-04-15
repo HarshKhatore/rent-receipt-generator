@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef, useCallback } from 'react';
+import { useState, useRef, useCallback, useEffect } from 'react';
 import SignatureCanvas from 'react-signature-canvas';
 import {
   FileText,
@@ -25,8 +25,7 @@ const currentYear: number = new Date().getFullYear();
 const currentMonth: number = new Date().getMonth();
 
 // Default: April of current FY to March of next year
-const defaultFromMonth: string =
-  currentMonth >= 3 ? '3' : '3'; // April
+const defaultFromMonth: string = '3'; // April - start of Indian FY
 const defaultFromYear: string =
   currentMonth >= 3 ? currentYear.toString() : (currentYear - 1).toString();
 const defaultToMonth: string = '2'; // March
@@ -60,6 +59,7 @@ export default function ReceiptGenerator() {
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
   const [showInterstitial, setShowInterstitial] = useState<boolean>(false);
   const [receiptCount, setReceiptCount] = useState<number>(0);
+  const [generationError, setGenerationError] = useState<string | null>(null);
 
   const tenantSigRef = useRef<SignatureCanvas | null>(null);
   const landlordSigRef = useRef<SignatureCanvas | null>(null);
@@ -73,11 +73,29 @@ export default function ReceiptGenerator() {
   const section269Warning: boolean = annualRent > 200000;
   const isParent: boolean = form.relationshipWithLandlord === 'Parent';
 
+  const isPanFormatValid = (pan: string): boolean => {
+    if (!pan.trim()) return true; // Empty is ok (it's optional)
+    return /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(pan.toUpperCase());
+  };
+  const panFormatError: boolean =
+    form.landlordPan.trim().length > 0 && !isPanFormatValid(form.landlordPan);
+
+  const isDateRangeValid: boolean = (() => {
+    const fromM: number = parseInt(form.fromMonth, 10);
+    const fromY: number = parseInt(form.fromYear, 10);
+    const toM: number = parseInt(form.toMonth, 10);
+    const toY: number = parseInt(form.toYear, 10);
+    return fromY < toY || (fromY === toY && fromM <= toM);
+  })();
+
   const isFormValid: boolean =
     form.tenantName.trim().length > 0 &&
     form.landlordName.trim().length > 0 &&
     form.address.trim().length > 0 &&
-    monthlyRentNum > 0;
+    monthlyRentNum > 0 &&
+    monthlyRentNum <= 10000000 &&
+    !panFormatError &&
+    isDateRangeValid;
 
   // ---- Handlers ----
   const handleChange = useCallback(
@@ -97,6 +115,29 @@ export default function ReceiptGenerator() {
     },
     []
   );
+
+  // Persist form to localStorage
+  const isFirstRender = useRef(true);
+  useEffect(() => {
+    if (isFirstRender.current) {
+      isFirstRender.current = false;
+      try {
+        const saved = localStorage.getItem('receiptForm');
+        if (saved) {
+          const parsed = JSON.parse(saved) as Partial<ReceiptFormData>;
+          setForm(prev => ({ ...prev, ...parsed }));
+        }
+      } catch {
+        // Ignore
+      }
+      return;
+    }
+    try {
+      localStorage.setItem('receiptForm', JSON.stringify(form));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [form]);
 
   const handlePaymentModeChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>): void => {
@@ -134,6 +175,7 @@ export default function ReceiptGenerator() {
     if (!isFormValid) return;
 
     setIsGenerating(true);
+    setGenerationError(null);
 
     // Small delay to show spinner
     setTimeout(() => {
@@ -169,8 +211,10 @@ export default function ReceiptGenerator() {
 
       try {
         generateReceiptPdf(receiptData);
-      } catch {
-        // PDF generation failed - will still show interstitial
+      } catch (err) {
+        setIsGenerating(false);
+        setGenerationError('Failed to generate PDF. Please try again.');
+        return;
       }
 
       setIsGenerating(false);
@@ -287,6 +331,12 @@ export default function ReceiptGenerator() {
                     <div className="mt-2 flex items-center gap-2 text-orange-600 text-sm">
                       <AlertTriangle className="w-4 h-4 shrink-0" />
                       Landlord PAN is mandatory for rent &gt; ₹1,00,000/year
+                    </div>
+                  )}
+                  {panFormatError && (
+                    <div className="mt-2 flex items-center gap-2 text-red-600 text-sm">
+                      <AlertTriangle className="w-4 h-4 shrink-0" />
+                      Invalid PAN format. Expected: ABCDE1234F
                     </div>
                   )}
                 </div>
@@ -457,6 +507,12 @@ export default function ReceiptGenerator() {
                     </div>
                   </div>
                 </div>
+                {!isDateRangeValid && (
+                  <div className="col-span-2 flex items-center gap-2 text-red-600 text-sm">
+                    <AlertTriangle className="w-4 h-4 shrink-0" />
+                    &quot;To&quot; date must be after &quot;From&quot; date.
+                  </div>
+                )}
               </div>
             </section>
 
@@ -623,6 +679,11 @@ export default function ReceiptGenerator() {
                 </>
               )}
             </button>
+            {generationError && (
+              <div className="mt-4 p-4 bg-red-50 border border-red-200 rounded-xl text-sm text-red-600">
+                {generationError}
+              </div>
+            )}
           </div>
         </div>
 

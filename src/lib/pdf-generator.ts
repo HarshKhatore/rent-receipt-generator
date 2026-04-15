@@ -210,12 +210,13 @@ function drawReceipt(
   doc.setFont('helvetica', 'normal');
   doc.text('Property at:', x, y);
   doc.setFont('helvetica', 'bold');
-  // Truncate address if too long
   const maxAddrWidth: number = receiptWidth - 75;
-  const addr: string = doc.getTextWidth(data.address) > maxAddrWidth
-    ? data.address.substring(0, 60) + '...'
-    : data.address;
-  doc.text(addr, x + 55, y);
+  const addrLines: string[] = doc.splitTextToSize(data.address, maxAddrWidth);
+  const displayLines: string[] = addrLines.slice(0, 2); // Max 2 lines
+  doc.text(displayLines, x + 55, y);
+  if (displayLines.length > 1) {
+    y += 5; // Extra line spacing for wrapped address
+  }
 
   y += 7;
   doc.setFont('helvetica', 'normal');
