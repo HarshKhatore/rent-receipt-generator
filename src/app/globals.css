@@ -1,0 +1,12 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-saffron: #FF9933;
+  --color-india-green: #138808;
+  --color-navy: #000080;
+  --font-sans: var(--font-inter);
+}
+
+body {
+  font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
+}
